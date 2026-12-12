@@ -1,0 +1,5 @@
+{
+  "output_dir": "audio",
+  "skip_existing": true,
+  "min_existing_size_kb": 100
+}

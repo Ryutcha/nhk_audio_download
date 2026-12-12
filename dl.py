@@ -1,7 +1,10 @@
+import os
+import re
+import time
 import requests
 import urllib.parse as up
 import sys
-import subprocess
+import yt_dlp
 
 def _dlm3u8(url,session=None,log=sys.stdout):
         if not session:
@@ -23,9 +26,43 @@ def _dlm3u8(url,session=None,log=sys.stdout):
                         resdata+=res.content
         return resdata
 
-def dlm3u8(url,fname):
-        # ffmpegのダウンロード最適化: 再接続オプションを追加して途切れを防止する
-        # -reconnect_at_eof 1 を削除し、終了時の無限ループを防止。
-        # 音声形式がAACであるため、mp3コンテナに保存する場合はエンコードが必要。-c copy を削除してエンコードさせる。
-        command = f'ffmpeg -y -reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 300 -i "{url}" "{fname}"'
-        subprocess.call(command, shell=True)
+def _sanitize_filename(fname):
+        # Windows でファイル名に使えない文字を置換する
+        directory, base = os.path.split(fname)
+        safe_base = re.sub(r'[\\/:*?"<>|]', '_', base)
+        return os.path.join(directory, safe_base) if directory else safe_base
+
+def dlm3u8(url, fname, max_attempts=3):
+        """yt-dlp のネイティブ HLS ダウンローダーで音声を取得し MP3 に変換する。"""
+        safe_fname = _sanitize_filename(fname)
+        base_name, _ = os.path.splitext(safe_fname)
+        escaped_base = base_name.replace('%', '%%')
+
+        ydl_opts = {
+                'format': 'bestaudio/best',
+                'outtmpl': f'{escaped_base}.%(ext)s',
+                'hls_prefer_native': True,
+                'fixup': 'never',
+                'retries': 10,
+                'fragment_retries': 10,
+                'file_access_retries': 5,
+                'skip_unavailable_fragments': False,
+                'overwrites': True,
+                'postprocessors': [{
+                        'key': 'FFmpegExtractAudio',
+                        'preferredcodec': 'mp3',
+                        'preferredquality': '128',
+                }],
+        }
+
+        for attempt in range(1, max_attempts + 1):
+                try:
+                        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                                ydl.download([url])
+                        return
+                except Exception as e:
+                        print(f"ダウンロード失敗 ({attempt}/{max_attempts}): {safe_fname} - {e}")
+                        if attempt < max_attempts:
+                                time.sleep(3)
+                        else:
+                                raise

@@ -1,1 +1,26 @@
 __pycache__/
+*.pyc
+venv/
+.venv/
+
+# ダウンロード済み音声・旧フォルダ
+*.mp3
+*.m4a
+*.ts
+audio/
+Business_English/
+eikaiwa_time_trial/
+gendai_eigo/
+radio_eikaiwa/
+
+# ChromeDriver・ログ
+chromedriver-win64/
+logs/
+
+# 秘密鍵・ローカル設定
+.streamlit/secrets.toml
+config.json
+*service_account*.json
+*credentials*.json
+token.json
+.env
