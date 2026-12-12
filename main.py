@@ -30,6 +30,9 @@ def load_config():
         "output_dir": BASE_DIR,
         "skip_existing": True,
         "min_existing_size_kb": 100,
+        "gdrive_upload": False,
+        "gdrive_folder_id": "",
+        "delete_local_after_upload": False,
     }
     config_path = os.path.join(BASE_DIR, "config.json")
     if os.path.exists(config_path):
@@ -108,11 +111,30 @@ def main():
     output_dir = config["output_dir"]
     skip_existing = config.get("skip_existing", True) and not args.force
     min_size_bytes = int(config.get("min_existing_size_kb", 100)) * 1024
+    gdrive_upload = bool(config.get("gdrive_upload", False))
+    gdrive_folder_id = str(config.get("gdrive_folder_id", "")).strip()
+    delete_local_after_upload = bool(config.get("delete_local_after_upload", False))
 
     os.makedirs(output_dir, exist_ok=True)
-    logger.info(f"ダウンロード開始 | 保存先: {output_dir} | 既DLスキップ: {skip_existing}")
+    logger.info(
+        f"ダウンロード開始 | 保存先: {output_dir} | 既DLスキップ: {skip_existing} | "
+        f"Google Drive自動アップロード: {gdrive_upload}"
+    )
+
+    drive_service = None
+    remote_existing = set()
+    if gdrive_upload:
+        if not gdrive_folder_id:
+            logger.error("config.json で gdrive_upload=true ですが gdrive_folder_id が未設定です。")
+            return
+        import gdrive_uploader
+
+        drive_service = gdrive_uploader.get_drive_service()
+        remote_existing = gdrive_uploader.list_existing_filenames(drive_service, gdrive_folder_id)
+        logger.info(f"Google Drive 接続完了（既存ファイル: {len(remote_existing)}件）")
 
     downloaded = 0
+    uploaded = 0
     skipped = 0
     failed = 0
 
@@ -155,29 +177,49 @@ def main():
 
                     fname = f"{name}_{date_str}_{episode_str}" if episode_str else f"{name}_{date_str}"
                     out_path = dl._sanitize_filename(os.path.join(output_dir, fname + ".mp3"))
+                    out_basename = os.path.basename(out_path)
 
-                    if skip_existing and os.path.exists(out_path) and os.path.getsize(out_path) >= min_size_bytes:
-                        logger.info(f"スキップ（取得済み）: {os.path.basename(out_path)}")
+                    local_exists = os.path.exists(out_path) and os.path.getsize(out_path) >= min_size_bytes
+                    remote_exists = gdrive_upload and (out_basename in remote_existing)
+
+                    if skip_existing and (remote_exists or (local_exists and not gdrive_upload)):
+                        logger.info(f"スキップ（取得済み）: {out_basename}")
                         skipped += 1
                         continue
 
-                    target2 = target.find_element(By.CSS_SELECTOR, "div.nol_audio_player_base")
-                    target_url = target2.get_attribute("data-hlsurl")
+                    if not local_exists or args.force:
+                        target2 = target.find_element(By.CSS_SELECTOR, "div.nol_audio_player_base")
+                        target_url = target2.get_attribute("data-hlsurl")
 
-                    if target_url:
-                        logger.info(f"ダウンロード中: {os.path.basename(out_path)}")
-                        dl.dlm3u8(target_url, out_path)
-                        downloaded += 1
-                    else:
-                        logger.warning(f"音声URLが取得できませんでした: {fname}")
-                        failed += 1
+                        if target_url:
+                            logger.info(f"ダウンロード中: {out_basename}")
+                            dl.dlm3u8(target_url, out_path)
+                            downloaded += 1
+                        else:
+                            logger.warning(f"音声URLが取得できませんでした: {fname}")
+                            failed += 1
+                            continue
+
+                    if gdrive_upload and drive_service is not None and (not remote_exists or args.force):
+                        import gdrive_uploader
+
+                        logger.info(f"Google Drive へアップロード中: {out_basename}")
+                        gdrive_uploader.upload_file(drive_service, out_path, gdrive_folder_id)
+                        remote_existing.add(out_basename)
+                        uploaded += 1
+
+                        if delete_local_after_upload and os.path.exists(out_path):
+                            os.remove(out_path)
+                            logger.info(f"ローカル一時ファイルを削除: {out_basename}")
                 except Exception as e:
                     logger.error(f"処理中にエラーが発生しました: {e}")
                     failed += 1
     finally:
         driver.quit()
 
-    logger.info(f"完了 | 新規DL: {downloaded}件 / スキップ: {skipped}件 / 失敗: {failed}件")
+    logger.info(
+        f"完了 | 新規DL: {downloaded}件 / Drive UP: {uploaded}件 / スキップ: {skipped}件 / 失敗: {failed}件"
+    )
 
 
 if __name__ == "__main__":

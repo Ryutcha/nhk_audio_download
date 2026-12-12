@@ -1,5 +1,8 @@
 {
   "output_dir": "audio",
   "skip_existing": true,
-  "min_existing_size_kb": 100
+  "min_existing_size_kb": 100,
+  "gdrive_upload": true,
+  "gdrive_folder_id": "ここにGoogle DriveフォルダIDを設定",
+  "delete_local_after_upload": true
 }
