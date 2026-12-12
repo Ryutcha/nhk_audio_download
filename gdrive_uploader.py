@@ -40,8 +40,8 @@ def get_drive_service(
     return build("drive", "v3", credentials=creds, cache_discovery=False)
 
 
-def list_existing_filenames(service, folder_id: str) -> Set[str]:
-    """指定フォルダ内に存在する MP3 ファイル名の集合を返す。"""
+def list_existing_filenames(service, folder_id: str, depth: int = 0) -> Set[str]:
+    """指定フォルダ（サブフォルダ含む）内に存在するファイル名の集合を返す。"""
     names: Set[str] = set()
     page_token = None
     while True:
@@ -49,7 +49,7 @@ def list_existing_filenames(service, folder_id: str) -> Set[str]:
             service.files()
             .list(
                 q=f"'{folder_id}' in parents and trashed = false",
-                fields="nextPageToken, files(name)",
+                fields="nextPageToken, files(id, name, mimeType)",
                 pageSize=200,
                 pageToken=page_token,
                 supportsAllDrives=True,
@@ -58,7 +58,10 @@ def list_existing_filenames(service, folder_id: str) -> Set[str]:
             .execute()
         )
         for f in resp.get("files", []):
-            names.add(f["name"])
+            if f.get("mimeType") == "application/vnd.google-apps.folder" and depth < 2:
+                names.update(list_existing_filenames(service, f["id"], depth + 1))
+            else:
+                names.add(f["name"])
         page_token = resp.get("nextPageToken")
         if not page_token:
             break

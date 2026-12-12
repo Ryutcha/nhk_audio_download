@@ -64,8 +64,12 @@ DATE_PATTERN = re.compile(r"^(\d{1,2})月(\d{1,2})日")
 FOLDER_TO_PROGRAM = {
     "Business_English": "ラジオビジネス英語",
     "eikaiwa_time_trial": "英会話タイムトライアル",
+    "eikaiwa_time_trial_2024": "英会話タイムトライアル",
+    "trial": "英会話タイムトライアル",
     "gendai_eigo": "現代英語",
+    "gendai": "現代英語",
     "radio_eikaiwa": "ラジオ英会話",
+    "eikaiwa": "ラジオ英会話",
     "mainichi_chugokugo": "まいにち中国語",
 }
 
