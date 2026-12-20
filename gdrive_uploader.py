@@ -3,6 +3,7 @@ import json
 import os
 from typing import Set
 
+from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
@@ -24,8 +25,12 @@ def get_drive_service(
 
     if not creds or not creds.valid:
         if creds and creds.expired and creds.refresh_token:
-            creds.refresh(Request())
-        else:
+            try:
+                creds.refresh(Request())
+            except RefreshError:
+                print("保存済みトークンの有効期限が切れていたため、再認証を開始します...", flush=True)
+                creds = None
+        if not creds or not creds.valid:
             if not os.path.exists(credentials_path):
                 raise FileNotFoundError(
                     f"OAuthクライアント秘密鍵ファイルが見つかりません: {credentials_path}\n"

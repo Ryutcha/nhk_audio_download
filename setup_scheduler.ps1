@@ -1,6 +1,6 @@
 ﻿param(
     [ValidateSet("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")]
-    [string]$DayOfWeek = "Sunday",
+    [string]$DayOfWeek = "Friday",
     [string]$Time = "21:00"
 )
 

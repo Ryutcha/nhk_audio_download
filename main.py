@@ -3,9 +3,11 @@ import json
 import logging
 import os
 import re
+import subprocess
 import sys
 from datetime import datetime
 from time import sleep
+from xml.sax.saxutils import escape as xml_escape
 
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
@@ -73,6 +75,39 @@ def setup_logging():
     return logger
 
 
+def notify_windows(title: str, message: str):
+    """Windows のトースト通知を表示する（失敗しても処理は継続）。"""
+    if os.name != "nt":
+        return
+    try:
+        safe_title = xml_escape(title)
+        safe_msg = xml_escape(message)
+        ps_script = (
+            "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, "
+            "ContentType = WindowsRuntime] | Out-Null; "
+            "[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, "
+            "ContentType = WindowsRuntime] | Out-Null; "
+            f"$xml = '<toast><visual><binding template=\"ToastText02\">"
+            f"<text id=\"1\">{safe_title}</text>"
+            f"<text id=\"2\">{safe_msg}</text>"
+            "</binding></visual></toast>'; "
+            "$doc = New-Object Windows.Data.Xml.Dom.XmlDocument; "
+            "$doc.LoadXml($xml); "
+            "$toast = New-Object Windows.UI.Notifications.ToastNotification $doc; "
+            "$appId = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe'; "
+            "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($appId).Show($toast)"
+        )
+        subprocess.run(
+            ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps_script],
+            timeout=10,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+    except Exception:
+        pass
+
+
 def create_driver():
     options = webdriver.ChromeOptions()
     options.add_argument("--headless=new")
@@ -120,6 +155,7 @@ def main():
         f"ダウンロード開始 | 保存先: {output_dir} | 既DLスキップ: {skip_existing} | "
         f"Google Drive自動アップロード: {gdrive_upload}"
     )
+    notify_windows("NHKラジオ取得を開始", "今週分のダウンロード＆Driveアップロードを実行しています...")
 
     drive_service = None
     remote_existing = set()
@@ -217,9 +253,10 @@ def main():
     finally:
         driver.quit()
 
-    logger.info(
-        f"完了 | 新規DL: {downloaded}件 / Drive UP: {uploaded}件 / スキップ: {skipped}件 / 失敗: {failed}件"
-    )
+    summary = f"新規DL: {downloaded}件 / Drive UP: {uploaded}件 / スキップ: {skipped}件 / 失敗: {failed}件"
+    logger.info(f"完了 | {summary}")
+    notify_title = "NHKラジオ取得が完了しました" if failed == 0 else "NHKラジオ取得（一部エラー）"
+    notify_windows(notify_title, summary)
 
 
 if __name__ == "__main__":
