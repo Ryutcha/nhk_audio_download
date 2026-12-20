@@ -120,13 +120,16 @@ def create_driver():
         "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36"
     )
 
-    chromedriver_path = os.path.join(BASE_DIR, "chromedriver-win64", "chromedriver.exe")
-    if os.path.exists(chromedriver_path):
-        service = Service(executable_path=chromedriver_path)
-        driver = webdriver.Chrome(service=service, options=options)
-    else:
-        # Selenium Manager による自動解決にフォールバック
+    # Selenium Manager を優先して Chrome の自動アップデートに追従させる
+    try:
         driver = webdriver.Chrome(options=options)
+    except Exception:
+        chromedriver_path = os.path.join(BASE_DIR, "chromedriver-win64", "chromedriver.exe")
+        if os.path.exists(chromedriver_path):
+            service = Service(executable_path=chromedriver_path)
+            driver = webdriver.Chrome(service=service, options=options)
+        else:
+            raise
 
     driver.implicitly_wait(10)
     return driver
